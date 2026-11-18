@@ -230,6 +230,13 @@ html[lang="ar"] .fare-box .tag{text-transform:none;letter-spacing:0}
 .play:hover{background:var(--emerald-dark);transform:scale(1.05)}
 .play svg{width:22px;height:22px}
 .play.playing{background:var(--navy);animation:pulse 1.2s infinite}
+.play.loading{background:var(--slate);cursor:progress}
+.play.loading svg{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.phrase{cursor:pointer}
+.phrase.loading{border-color:#cbd5e1;background:#f8fafc}
+.phrase.playing{border-color:var(--emerald);background:#ecfdf5;box-shadow:0 10px 24px -8px rgba(5,150,105,.35);transform:translateY(-1px)}
+@media (prefers-reduced-motion:reduce){.phrase,.play.playing,.play.loading svg{animation:none;transition:none;transform:none}}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(15,23,42,.35)}70%{box-shadow:0 0 0 12px rgba(15,23,42,0)}100%{box-shadow:0 0 0 0 rgba(15,23,42,0)}}
 .ph-note{margin-top:16px}
 
@@ -606,9 +613,7 @@ html[lang="ar"] .fare-box .tag{text-transform:none;letter-spacing:0}
       spNormal: 'Normal', spSlow: 'Slow', play: 'Play',
       cat_greet: 'Greetings', cat_taxi: 'Taxi', cat_price: 'Prices', cat_help: 'Help',
       phNote: "Darija is spoken Moroccan Arabic. Your device's voice reads standard Arabic, so treat the audio as a pronunciation guide.",
-      noVoice: 'No Arabic voice found on this device. Add one in your system speech settings.',
-      noSupport: 'Speech playback is not supported in this browser.',
-      speechError: 'Speech playback failed. Check your device speech settings and try again.',
+      speechError: 'Audio could not be loaded. Check your internet connection and try again.',
       footNote: '© 2026 SmartRideMorocco.com. Estimates are indicative only and are not official tariffs.'
     },
     fr: {
@@ -651,9 +656,7 @@ html[lang="ar"] .fare-box .tag{text-transform:none;letter-spacing:0}
       spNormal: 'Normal', spSlow: 'Lent', play: 'Écouter',
       cat_greet: 'Salutations', cat_taxi: 'Taxi', cat_price: 'Prix', cat_help: 'Aide',
       phNote: 'Le darija est l’arabe marocain parlé. La voix de votre appareil lit l’arabe standard : l’audio sert donc de repère de prononciation.',
-      noVoice: 'Aucune voix arabe trouvée sur cet appareil. Ajoutez-en une dans les réglages vocaux du système.',
-      noSupport: 'La lecture vocale n’est pas prise en charge par ce navigateur.',
-      speechError: 'La lecture vocale a échoué. Vérifiez les réglages vocaux de votre appareil et réessayez.',
+      speechError: 'Impossible de charger l’audio. Vérifiez votre connexion Internet et réessayez.',
       footNote: '© 2026 SmartRideMorocco.com. Les estimations sont indicatives et ne constituent pas des tarifs officiels.'
     },
     ar: {
@@ -696,9 +699,7 @@ html[lang="ar"] .fare-box .tag{text-transform:none;letter-spacing:0}
       spNormal: 'عادي', spSlow: 'بطيء', play: 'تشغيل',
       cat_greet: 'التحية', cat_taxi: 'الطاكسي', cat_price: 'الأسعار', cat_help: 'المساعدة',
       phNote: 'الدارجة هي العربية المغربية المحكية. صوت جهازك يقرأ العربية الفصحى، لذا اعتبر الصوت مرجعا للنطق فقط.',
-      noVoice: 'لم يتم العثور على صوت عربي في هذا الجهاز. أضف واحدا من إعدادات الصوت في النظام.',
-      noSupport: 'تشغيل الصوت غير مدعوم في هذا المتصفح.',
-      speechError: 'تعذر تشغيل الصوت. تحقق من إعدادات الصوت في جهازك وحاول مجددا.',
+      speechError: 'تعذر تحميل الصوت. تحقق من اتصالك بالإنترنت وحاول مجددا.',
       footNote: '© 2026 SmartRideMorocco.com. التقديرات استرشادية فقط وليست تعرفة رسمية.'
     }
   };
@@ -906,7 +907,7 @@ html[lang="ar"] .fare-box .tag{text-transform:none;letter-spacing:0}
       var key = state.cat + ':' + i;
       var meaning = state.lang === 'ar' ? p.msa : (state.lang === 'fr' ? p.fr : p.en);
       var secondary = state.lang === 'ar' ? '' : '';
-      return '<div class="phrase">' +
+      return '<div class="phrase" data-key="' + key + '" data-index="' + i + '">' +
         '<div class="meta">' +
           '<div class="ar" lang="ar" dir="rtl">' + p.ar + '</div>' +
           '<div class="tr" dir="ltr">' + p.tr + '</div>' +
@@ -946,83 +947,64 @@ html[lang="ar"] .fare-box .tag{text-transform:none;letter-spacing:0}
   }
 
   /* ---------- Speech ---------- */
-  var supportsSpeech = ('speechSynthesis' in window) && ('SpeechSynthesisUtterance' in window);
-  var voices = [];
-  var currentUtterance = null;
-  function loadVoices() {
-    if (!supportsSpeech) return;
-    try { voices = window.speechSynthesis.getVoices(); }
-    catch (e) { console.error('Unable to load speech voices:', e); voices = []; }
-  }
-  if (supportsSpeech) {
-    loadVoices();
-    if (typeof window.speechSynthesis.addEventListener === 'function') {
-      window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
-    } else {
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-    }
-  }
-  function pickVoice() {
-    var preferred = ['ar-ma', 'ar-sa', 'ar-eg'];
-    for (var i = 0; i < preferred.length; i++) {
-      var match = voices.filter(function (v) {
-        return (v.lang || '').toLowerCase().replace(/_/g, '-') === preferred[i];
-      })[0];
-      if (match) return match;
-    }
-    return voices.filter(function (v) { return /^ar/i.test(v.lang || ''); })[0] || null;
-  }
+  var TTS_URL = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=';
+  var currentAudio = null;
   function clearPlaying() {
-    currentUtterance = null;
+    currentAudio = null;
     state.playingKey = null;
-    $$('.play').forEach(function (b) { b.classList.remove('playing'); b.setAttribute('aria-pressed', 'false'); });
+    $$('.phrase').forEach(function (c) { c.classList.remove('playing', 'loading'); c.removeAttribute('aria-busy'); });
+    $$('.play').forEach(function (b) { b.classList.remove('playing', 'loading'); b.setAttribute('aria-pressed', 'false'); });
   }
   function stopSpeech() {
-    var hadUtterance = !!currentUtterance;
+    var a = currentAudio;
     clearPlaying();
-    if (supportsSpeech && hadUtterance) {
-      try { window.speechSynthesis.cancel(); }
-      catch (e) { console.error('Unable to stop speech:', e); toast(t('speechError')); }
+    if (a) {
+      a.onplaying = a.onended = a.onerror = null;
+      try { a.pause(); a.removeAttribute('src'); a.load(); }
+      catch (e) { console.error('Unable to stop audio:', e); }
     }
   }
+  function setCardState(btn, cls) {
+    var card = btn.closest('.phrase');
+    btn.classList.remove('playing', 'loading');
+    if (card) card.classList.remove('playing', 'loading');
+    if (cls) {
+      btn.classList.add(cls);
+      if (card) card.classList.add(cls);
+    }
+    if (card) { if (cls === 'loading') card.setAttribute('aria-busy', 'true'); else card.removeAttribute('aria-busy'); }
+    btn.setAttribute('aria-pressed', String(cls === 'playing'));
+  }
   function speak(text, btn) {
-    if (!supportsSpeech) { toast(t('noSupport')); return; }
-    var synth = window.speechSynthesis;
-    var wasPlaying = state.playingKey === btn.getAttribute('data-key');
+    var key = btn.getAttribute('data-key');
+    var wasActive = state.playingKey === key;
     stopSpeech();
-    if (wasPlaying) return;
+    if (wasActive) return;
 
-    loadVoices();
-    var voice = pickVoice();
-    if (!voice && voices.length) toast(t('noVoice'));
-
-    try {
-      var u = new window.SpeechSynthesisUtterance(text);
-      if (voice) { u.voice = voice; u.lang = voice.lang; }
-      u.rate = state.speed === 'slow' ? 0.6 : 0.85;
-      u.pitch = 1;
-      currentUtterance = u;
-      state.playingKey = btn.getAttribute('data-key');
-      u.onstart = function () {
-        if (currentUtterance !== u) return;
-        btn.classList.add('playing');
-        btn.setAttribute('aria-pressed', 'true');
-      };
-      u.onend = function () {
-        if (currentUtterance === u) clearPlaying();
-      };
-      u.onerror = function (event) {
-        if (currentUtterance !== u) return;
-        clearPlaying();
-        console.error('Speech playback failed:', event.error);
-        toast(t(event.error === 'language-unavailable' || event.error === 'voice-unavailable' ? 'noVoice' : 'speechError'));
-      };
-      if (synth.paused) synth.resume();
-      synth.speak(u);
-    } catch (e) {
+    var src = TTS_URL + encodeURIComponent(text);
+    var a = new Audio();
+    a.preload = 'auto';
+    currentAudio = a;
+    state.playingKey = key;
+    setCardState(btn, 'loading');
+    a.onplaying = function () { if (currentAudio === a) setCardState(btn, 'playing'); };
+    a.onended = function () { if (currentAudio === a) clearPlaying(); };
+    a.onerror = function () {
+      if (currentAudio !== a) return;
       clearPlaying();
-      console.error('Speech playback failed:', e);
+      console.error('Audio failed to load:', src);
       toast(t('speechError'));
+    };
+    a.src = src;
+    a.playbackRate = state.speed === 'slow' ? 0.7 : 1;
+    var p = a.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(function (err) {
+        if (currentAudio !== a || (err && err.name === 'AbortError')) return;
+        clearPlaying();
+        console.error('Audio playback failed:', err);
+        toast(t('speechError'));
+      });
     }
   }
 
@@ -1135,11 +1117,12 @@ html[lang="ar"] .fare-box .tag{text-transform:none;letter-spacing:0}
   });
 
   el.phrases.addEventListener('click', function (e) {
-    var b = e.target.closest('button.play');
-    if (!b) return;
+    var card = e.target.closest('.phrase');
+    if (!card) return;
+    var b = card.querySelector('button.play');
     var list = PHRASES[state.cat] || [];
-    var p = list[parseInt(b.getAttribute('data-index'), 10)];
-    if (p) speak(p.ar, b);
+    var p = list[parseInt(card.getAttribute('data-index'), 10)];
+    if (p && b) speak(p.ar, b);
   });
 
   window.addEventListener('pagehide', function () {
